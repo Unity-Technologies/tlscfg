@@ -109,15 +109,25 @@ func WithDiskKeyPair(certPath, keyPath string) Opt {
 		if certPath == "" || keyPath == "" {
 			return errors.New("both cert and key paths must be specified")
 		}
-		cert, err := fs.ReadFile(certPath)
+		_, err := fs.ReadFile(certPath)
 		if err != nil {
 			return fmt.Errorf("unable to read cert at %q: %w", certPath, err)
 		}
-		pem, err := fs.ReadFile(keyPath)
+		_, err = fs.ReadFile(keyPath)
 		if err != nil {
 			return fmt.Errorf("unable to read key at %q: %w", keyPath, err)
 		}
-		return WithKeyPair(cert, pem).apply(fs, cfg)
+		// Always get the latest ceriticate files to support reloading certificates
+		// This means that new connections will use the latest certificate files.
+		getCert := func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
+			cert, err := tls.LoadX509KeyPair(certPath, keyPath)
+			if err != nil {
+				return nil, fmt.Errorf("unable to load keypair: %w", err)
+			}
+			return &cert, nil
+		}
+		cfg.GetClientCertificate = getCert
+		return nil
 	}}
 }
 
